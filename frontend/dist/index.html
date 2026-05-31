@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Demo App</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f5f5f4; color: #1c1b1a; min-height: 100vh; }
+    header { background: #fff; border-bottom: 1px solid #e5e5e3; padding: 1rem 2rem; display: flex; align-items: center; gap: 12px; }
+    header h1 { font-size: 1.1rem; font-weight: 600; }
+    .badge { font-size: 11px; padding: 2px 8px; border-radius: 20px; background: #e1f5ee; color: #085041; font-weight: 500; }
+    main { max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
+    .card { background: #fff; border: 1px solid #e5e5e3; border-radius: 12px; padding: 1.25rem; margin-bottom: 1rem; }
+    .card h2 { font-size: 14px; font-weight: 600; margin-bottom: 1rem; color: #444; }
+    .form-row { display: flex; gap: 8px; }
+    input[type=text] { flex: 1; padding: 8px 12px; border: 1px solid #d5d5d3; border-radius: 8px; font-size: 14px; outline: none; }
+    input[type=text]:focus { border-color: #1D9E75; }
+    button { padding: 8px 16px; border-radius: 8px; border: 1px solid #d5d5d3; background: #fff; font-size: 14px; cursor: pointer; transition: background .15s; }
+    button:hover { background: #f5f5f4; }
+    button.primary { background: #1D9E75; color: #fff; border-color: #1D9E75; }
+    button.primary:hover { background: #0F6E56; }
+    button.danger { color: #A32D2D; border-color: #f09595; }
+    button.danger:hover { background: #fcebeb; }
+    .item-list { list-style: none; }
+    .item-list li { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid #f0f0ee; }
+    .item-list li:last-child { border-bottom: none; }
+    .item-name { font-weight: 500; font-size: 14px; flex: 1; }
+    .item-desc { font-size: 12px; color: #888; }
+    .empty { text-align: center; color: #aaa; font-size: 14px; padding: 2rem 0; }
+    .status { font-size: 12px; color: #888; margin-top: .5rem; }
+    .status.ok { color: #0F6E56; }
+    .status.err { color: #A32D2D; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Demo App</h1>
+    <span class="badge">Docker Compose</span>
+    <span id="api-status" class="status" style="margin-left:auto"></span>
+  </header>
+  <main>
+    <div class="card">
+      <h2>Добавить элемент</h2>
+      <div class="form-row">
+        <input type="text" id="inp-name" placeholder="Название" />
+        <input type="text" id="inp-desc" placeholder="Описание (опционально)" style="flex:1.5" />
+        <button class="primary" onclick="addItem()">Добавить</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Элементы из базы данных</h2>
+      <ul class="item-list" id="items"><li class="empty">Загрузка...</li></ul>
+    </div>
+  </main>
+
+  <script>
+    async function checkHealth() {
+      const el = document.getElementById('api-status');
+      try {
+        const r = await fetch('/health');
+        if (r.ok) { el.textContent = '● API работает'; el.className = 'status ok'; }
+        else throw new Error();
+      } catch { el.textContent = '● API недоступен'; el.className = 'status err'; }
+    }
+
+    async function loadItems() {
+      const ul = document.getElementById('items');
+      try {
+        const r = await fetch('/api/items');
+        const items = await r.json();
+        if (!items.length) { ul.innerHTML = '<li class="empty">Нет элементов. Добавьте первый!</li>'; return; }
+        ul.innerHTML = items.map(i => `
+          <li>
+            <div>
+              <div class="item-name">${esc(i.name)}</div>
+              ${i.description ? `<div class="item-desc">${esc(i.description)}</div>` : ''}
+            </div>
+            <button class="danger" onclick="delItem(${i.id})">Удалить</button>
+          </li>`).join('');
+      } catch { ul.innerHTML = '<li class="empty">Ошибка загрузки</li>'; }
+    }
+
+    async function addItem() {
+      const name = document.getElementById('inp-name').value.trim();
+      const description = document.getElementById('inp-desc').value.trim();
+      if (!name) { document.getElementById('inp-name').focus(); return; }
+      await fetch('/api/items', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, description })
+      });
+      document.getElementById('inp-name').value = '';
+      document.getElementById('inp-desc').value = '';
+      loadItems();
+    }
+
+    async function delItem(id) {
+      await fetch('/api/items/' + id, { method: 'DELETE' });
+      loadItems();
+    }
+
+    function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+    document.getElementById('inp-name').addEventListener('keydown', e => { if (e.key === 'Enter') addItem(); });
+
+    checkHealth();
+    loadItems();
+    setInterval(checkHealth, 10000);
+  </script>
+</body>
+</html>
